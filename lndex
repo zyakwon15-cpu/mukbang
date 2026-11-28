@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>오리의 라이브 먹방 방송 게임</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Jua&display=swap');
+
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    font-family: 'Jua', sans-serif;
+  }
+
+  body {
+    margin: 0;
+    padding: 0;
+    background-color: #222;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    overflow: hidden;
+  }
+
+  /* 스마트폰 세로 비율 방송 화면 */
+  #game-container {
+    position: relative;
+    width: 100%;
+    max-width: 430px;
+    height: 100vh;
+    max-height: 820px;
+    background-color: #ffffff;
+    border: 4px solid #000;
+    border-radius: 24px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 15px 40px rgba(0,0,0,0.6);
+  }
+
+  /* 상단 방송 UI (LIVE, 알림, 소리) */
+  .top-ui {
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    right: 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    z-index: 10;
+    pointer-events: none;
+  }
+
+  .live-badge {
+    background-color: #ff1e1e;
+    color: white;
+    font-size: 22px;
+    padding: 4px 14px;
+    border-radius: 6px;
+    letter-spacing: 1px;
+    font-weight: bold;
+    box-shadow: 2px 2px 0px #000;
+    animation: pulseLive 1.5s infinite;
+  }
+
+  @keyframes pulseLive {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.05); }
+  }
+
+  .top-icons {
+    display: flex;
+    gap: 12px;
+    pointer-events: auto;
+  }
+
+  .icon-btn {
+    background: #fff;
+    border: 3px solid #000;
+    border-radius: 50%;
+    width: 42px;
+    height: 42px;
+    font-size: 20px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    cursor: pointer;
+    box-shadow: 2px 2px 0 #000;
+  }
+  .icon-btn:active {
+    transform: translate(2px, 2px);
+    box-shadow: none;
+  }
+
+  /* 메인 캔버스 영역 */
+  #canvas-wrapper {
+    position: relative;
+    flex: 1;
+    width: 100%;
+    cursor: pointer;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* 안내 말풍선 */
+  #guide-bubble {
+    position: absolute;
+    top: 80px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #fff9c4;
+    border: 3px solid #000;
+    border-radius: 20px;
+    padding: 8px 18px;
+    font-size: 18px;
+    color: #000;
+    white-space: nowrap;
+    box-shadow: 3px 3px 0 #000;
+    z-index: 8;
+    pointer-events: none;
+    transition: transform 0.15s;
+  }
+
+  /* 실시간 시청자 채팅 오버레이 */
+  #chat-box {
+    position: absolute;
+    bottom: 135px;
+    left: 14px;
+    width: 75%;
+    height: 110px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 5px;
+    pointer-events: none;
+    z-index: 9;
+  }
+
+  .chat-msg {
+    background: rgba(0, 0, 0, 0.55);
+    color: #fff;
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-size: 14px;
+    width: fit-content;
+    animation: fadeUp 0.3s ease-out;
+  }
+  .chat-msg span {
+    color: #ffe600;
+    margin-right: 5px;
+  }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* 하단 음식 선택 메뉴 바 */
+  .menu-bar {
+    background: #f5f5f5;
+    border-top: 4px solid #000;
+    padding: 10px 8px 14px 8px;
+    z-index: 12;
+  }
+
+  .menu-title {
+    font-size: 14px;
+    color: #333;
+    margin: 0 0 6px 6px;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .food-list {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+  }
+  .food-list::-webkit-scrollbar {
+    display: none;
+  }
+
+  .food-btn {
+    flex: 0 0 auto;
+    background: #fff;
+    border: 3px solid #000;
+    border-radius: 14px;
+    padding: 6px 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 68px;
+    cursor: pointer;
+    box-shadow: 2px 2px 0 #000;
+    transition: all 0.1s;
+  }
+
+  .food-btn.active {
+    background: #ffe600;
+    transform: translateY(-3px);
+  }
+
+  .food-btn:active {
+    transform: translate(2px, 2px);
+    box-shadow: none;
+  }
+
+  .food-emoji {
+    font-size: 26px;
+    line-height: 1.1;
+  }
+
+  .food-name {
+    font-size: 12px;
+    color: #000;
+    margin-top: 2px;
+  }
+
+  /* 하트 날아다니는 효과 */
+  .floating-heart {
+    position: absolute;
+    right: 22px;
+    bottom: 150px;
+    font-size: 24px;
+    pointer-events: none;
+    animation: floatHeart 1.8s ease-out forwards;
+    z-index: 10;
+  }
+
+  @keyframes floatHeart {
+    0% { opacity: 1; transform: translateY(0) scale(0.8); }
+    50% { transform: translateY(-80px) translateX(-15px) scale(1.2); }
+    100% { opacity: 0; transform: translateY(-160px) translateX(10px) scale(1); }
+  }
+</style>
+</head>
+<body>
+
+<div id="game-container">
+  <!-- 상단 방송 UI -->
+  <div class="top-ui">
+    <div class="live-badge">LIVE</div>
+    <div class="top-icons">
+      <button class="icon-btn" id="heart-btn" title="좋아요 누르기">❤️</button>
+      <button class="icon-btn" id="sound-btn" title="소리 켜기/끄기">🔊</button>
+    </div>
+  </div>
+
+  <!-- 안내 말풍선 -->
+  <div id="guide-bubble">화면을 터치해서 먹방을 시작하세요! 👆</div>
+
+  <!-- 메인 캔버스 -->
+  <div id="canvas-wrapper">
+    <canvas id="gameCanvas"></canvas>
+    <div id="chat-box"></div>
+  </div>
+
+  <!-- 하단 10가지 음식 선택 바 -->
+  <div class="menu-bar">
+    <div class="menu-title">
+      <span>🍽️ 오늘의 먹방 메뉴 (10종)</span>
+      <span id="viewer-count">👁️ 2.9만명 시청중</span>
+    </div>
+    <div class="food-list" id="food-list"></div>
+  </div>
+</div>
+
+<script>
+// --- 1. 사운드 합성기 (Web Audio API로 뽀짝/냠냠/트림 소리 구현) ---
+class SoundFX {
+  constructor() {
+    this.ctx = null;
+    this.muted = false;
+  }
+  init() {
+    if (!this.ctx) {
+      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+  }
+  playPop() {
+    if (this.muted) return;
+    this.init();
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(350, this.ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(700, this.ctx.currentTime + 0.1);
+    gain.gain.setValueAtTime(0.25, this.ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.1);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start();
+    osc.stop(this.ctx.currentTime + 0.1);
+  }
+  playChew() {
+    if (this.muted) return;
+    this.init();
+    [0, 0.12].forEach(delay => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(180 + Math.random()*60, this.ctx.currentTime + delay);
+      osc.frequency.exponentialRampToValueAtTime(90, this.ctx.currentTime + delay + 0.08);
+      gain.gain.setValueAtTime(0.3, this.ctx.currentTime + delay);
+      gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + delay + 0.08);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(this.ctx.currentTime + delay);
+      osc.stop(this.ctx.currentTime + delay + 0.09);
+    });
+  }
+  playGulp() {
+    if (this.muted) return;
+    this.init();
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(250, this.ctx.currentTime);
+    osc.frequency.linearRampToValueAtTime(520, this.ctx.currentTime + 0.18);
+    gain.gain.setValueAtTime(0.3, this.ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.2);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start();
+    osc.stop(this.ctx.currentTime + 0.2);
+  }
+  playBurp() {
+    if (this.muted) return;
+    this.init();
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(130, this.ctx.currentTime);
+    osc.frequency.linearRampToValueAtTime(75, this.ctx.currentTime + 0.35);
+    gain.gain.setValueAtTime(0.28, this.ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.38);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start();
+    osc.stop(this.ctx.currentTime + 0.4);
+  }
+}
+const sfx = new SoundFX();
+
+// --- 2. 10가지 먹방 음식 데이터 ---
+const FOODS = [
+  { id: 'pizza', name: '파인애플피자', emoji: '🍕', color: '#ffcc33', accent: '#e53935', spicy: false, boxColor: '#d32f2f', chat: ['치즈 늘어나는거 미쳤다ㅋㅋ', '파인애플 피자 근본이지!', '한입만 줘요 ㅠㅠ'] },
+  { id: 'tanghulu', name: '딸기탕후루', emoji: '🍢', color: '#ff2a55', accent: '#ffffff', spicy: false, boxColor: '#f8bbd0', chat: ['와그작 소리 ASMR 대박', '설탕 코팅 반짝거려!', '딸기 탕후루 국룰'] },
+  { id: 'chicken', name: '후라이드치킨', emoji: '🍗', color: '#d9822b', accent: '#fff3e0', spicy: false, boxColor: '#fbc02d', chat: ['치킨 껍질 바삭해보인다', '닭다리 야무지게 뜯네ㅋㅋ', '오늘 야식은 치킨이다'] },
+  { id: 'tteokbokki', name: '매콤떡볶이', emoji: '🥘', color: '#e53935', accent: '#ffeb3b', spicy: true, boxColor: '#333333', chat: ['양념 꾸덕한거 봐라', '떡볶이 국물에 튀김 찍먹각', '입술 빨개진거 졸귀ㅋㅋ'] },
+  { id: 'burger', name: '치즈버거', emoji: '🍔', color: '#e09132', accent: '#4caf50', spicy: false, boxColor: '#ff9800', chat: ['한입에 다 들어가네?!', '패티 두께 실화냐', '치즈 줄줄 흐른다'] },
+  { id: 'buldak', name: '불닭볶음면', emoji: '🍜', color: '#b71c1c', accent: '#ffca28', spicy: true, boxColor: '#212121', chat: ['얼굴 빨개졌어ㅋㅋㅋㅋ', '콜라 빨리 마셔요!!', '맵부심 대단하다 오리야'] },
+  { id: 'sushi', name: '연어초밥', emoji: '🍣', color: '#ff7043', accent: '#ffffff', spicy: false, boxColor: '#4e342e', chat: ['연어 윤기 좌르르...', '한입에 쏙 넣는거 귀여워', '초밥 10접시 가능할듯'] },
+  { id: 'corndog', name: '치즈핫도그', emoji: '🌭', color: '#c67c3b', accent: '#ffeb3b', spicy: false, boxColor: '#fff59d', chat: ['설탕 케첩 머스타드 완벽', '치즈 쭉쭉 늘어난다!', '겉바속촉 그 자체'] },
+  { id: 'donut', name: '초코도넛', emoji: '🍩', color: '#5d4037', accent: '#ff80ab', spicy: false, boxColor: '#81d4fa', chat: ['당충전 제대로 하네', '스프링클 알록달록 예쁘다', '입가에 초코 묻었어ㅋㅋ'] },
+  { id: 'watermelon', name: '시원한수박', emoji: '🍉', color: '#ff3d57', accent: '#2e7d32', spicy: false, boxColor: '#a5d6a7', chat: ['수박 씨까지 다 먹네ㅋㅋ', '보기만 해도 시원하다', '아삭아삭 소리 최고'] }
+];
+
+// --- 3. 게임 상태 관리 ---
+// 단계(step):
+// 0: 박스 닫힘(세팅 완료) -> 클릭 시 박스 열림
+// 1: 음식 등장(입맛 다시기) -> 클릭 시 첫 번째 조각 집어 먹기
+// 2: 오물오물 씹기 -> 클릭 시 두 번째 조각 먹기
+// 3: 왕창 베어 물기 -> 클릭 시 마지막 남은 음식 통째로 먹기
+// 4: 다 먹고 볼 빵빵 -> 클릭 시 콜라 마시기
+// 5: 콜라 마신 후 '꺼억!' 트림 (엔딩) -> 클릭 시 새 음식 리셋
+let currentFood = FOODS[0];
+let step = 0;
+let animTimer = 0;
+let bounceOffset = 0;
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const guideBubble = document.getElementById('guide-bubble');
+const chatBox = document.getElementById('chat-box');
+
+function resizeCanvas() {
+  const wrapper = document.getElementById('canvas-wrapper');
+  canvas.width = wrapper.clientWidth * 2; // 레티나 고해상도 대응
+  canvas.height = wrapper.clientHeight * 2;
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+// --- 4. UI 버튼 생성 ---
+const foodListEl = document.getElementById('food-list');
+FOODS.forEach((food, index) => {
+  const btn = document.createElement('button');
+  btn.className = 'food-btn' + (index === 0 ? ' active' : '');
+  btn.innerHTML = `<span class="food-emoji">${food.emoji}</span><span class="food-name">${food.name}</span>`;
+  btn.onclick = () => {
+    document.querySelectorAll('.food-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentFood = food;
+    step = 0;
+    animTimer = 15;
+    sfx.playPop();
+    updateGuide();
+    addChat('방송주인', `오늘 메뉴는 [${food.name}] 입니다! 냠냠!`);
+  };
+  foodListEl.appendChild(btn);
+});
+
+document.getElementById('sound-btn').onclick = (e) => {
+  sfx.muted = !sfx.muted;
+  e.target.textContent = sfx.muted ? '🔇' : '🔊';
+};
+
+document.getElementById('heart-btn').onclick = () => {
+  sfx.playPop();
+  spawnHeart();
+};
+
+function spawnHeart() {
+  const container = document.getElementById('game-container');
+  const heart = document.createElement('div');
+  heart.className = 'floating-heart';
+  const emojis = ['❤️', '💛', '🧡', '✨', '🍗'];
+  heart.textContent = emojis[Math.floor(Math.random() * emojis.length)];
+  container.appendChild(heart);
+  setTimeout(() => heart.remove(), 1800);
+}
+
+const nicknames = ['지아', '먹방요정', '배고픈오리', '치즈덕후', '야식왕', '귀여워쥬금', '라인프렌즈팬'];
+function addChat(user, text) {
+  const msg = document.createElement('div');
+  msg.className = 'chat-msg';
+  msg.innerHTML = `<span>${user}</span>${text}`;
+  chatBox.appendChild(msg);
+  if (chatBox.children.length > 4) {
+    chatBox.removeChild(chatBox.firstChild);
+  }
+}
+
+// 주기적 시청자 반응 및 하트
+setInterval(() => {
+  if (Math.random() < 0.6) spawnHeart();
+  if (Math.random() < 0.45) {
+    const nick = nicknames[Math.floor(Math.random() * nicknames.length)];
+    const line = currentFood.chat[Math.floor(Math.random() * currentFood.chat.length)];
+    addChat(nick, line);
+  }
+}, 2400);
+
+function updateGuide() {
+  const guides = [
+    `터치해서 [${currentFood.name}] 포장 열기! 📦`,
+    `한 입 크게 베어 물기! (터치) 😮`,
+    `오물오물~ 한 입 더 먹기! (터치) 😋`,
+    `남은 거 통째로 왕창 먹기! (터치) 🤤`,
+    `목 막힐 땐 콜라 한 잔! (터치) 🥤`,
+    `꺼억~! 완식 성공! (터치하면 리필) ✨`
+  ];
+  guideBubble.textContent = guides[step];
+  guideBubble.style.transform = 'translateX(-50%) scale(1.08)';
+  setTimeout(() => {
+    guideBubble.style.transform = 'translateX(-50%) scale(1)';
+  }, 150);
+}
+
+// --- 5. 화면 클릭(먹방 진행) 이벤트 ---
+document.getElementById('canvas-wrapper').addEventListener('click', () => {
+  step = (step + 1) % 6;
+  animTimer = 20;
+  spawnHeart();
+
+  if (step === 1) {
+    sfx.playPop();
+    addChat(nicknames[0], `우와 ${currentFood.name} 비주얼 대박!!`);
+  } else if (step === 2 || step === 3) {
+    sfx.playChew();
+  } else if (step === 4) {
+    sfx.playChew();
+    addChat('야식왕', '입 터지겠어요ㅋㅋㅋㅋ 볼 빵빵한거 봐');
+  } else if (step === 5) {
+    sfx.playGulp();
+    setTimeout(() => sfx.playBurp(), 260);
+    addChat('먹방요정', '시원하게 콜라 원샷하고 트림까지 완벽ㅋㅋㅋ');
+  } else if (step === 0) {
+    sfx.playPop();
+  }
+  updateGuide();
+});
+
+// --- 6. 손그림 낙서 스타일 렌더링 엔진 (영상 특유의 두꺼운 선 + 삐뚤빼뚤 감성) ---
+function drawDuck(cx, cy, scale) {
+  ctx.save();
+  ctx.translate(cx, cy + bounceOffset);
+  ctx.scale(scale, scale);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // 몸통 (노란색)
+  ctx.fillStyle = '#ffe600';
+  ctx.strokeStyle = '#000000';
+  ctx.lineWidth = 11;
+
+  ctx.beginPath();
+  ctx.moveTo(-135, 190);
+  ctx.quadraticCurveTo(-150, 40, -70, 20);
+  ctx.lineTo(70, 20);
+  ctx.quadraticCurveTo(150, 40, 135, 190);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // 머리 (동글납작한 오리 머리)
+  ctx.beginPath();
+  ctx.ellipse(0, -65, 115, 102, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // 매운 음식 먹을 때 홍조 표현
+  if (currentFood.spicy && step >= 2 && step <= 4) {
+    ctx.fillStyle = 'rgba(255, 50, 50, 0.45)';
+    ctx.beginPath();
+    ctx.ellipse(-68, -42, 22, 13, 0, 0, Math.PI * 2);
+    ctx.ellipse(68, -42, 22, 13, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 눈 (영상 속 시크하고 귀여운 일자 눈 / 행복 눈)
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = 10;
+  if (step === 1 || step === 5) {
+    // 웃는 눈 (^ ^)
+    ctx.beginPath();
+    ctx.arc(-48, -75, 18, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(48, -75, 18, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.stroke();
+  } else if (step === 3) {
+    // 왕창 먹을 때 질끈 감은 눈 (> <)
+    ctx.beginPath();
+    ctx.moveTo(-62, -88); ctx.lineTo(-36, -76); ctx.lineTo(-62, -64);
+    ctx.moveTo(62, -88); ctx.lineTo(36, -76); ctx.lineTo(62, -64);
+    ctx.stroke();
+  } else {
+    // 기본 반쯤 감긴 눈 (ㅡ ㅡ)
+    ctx.beginPath();
+    ctx.moveTo(-66, -78); ctx.lineTo(-32, -78);
+    ctx.moveTo(32, -78); ctx.lineTo(66, -78);
+    ctx.stroke();
+    // 눈동자 점
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    ctx.arc(-49, -73, 7, 0, Math.PI * 2);
+    ctx.arc(49, -73, 7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 입 & 부리 애니메이션 (영상 핵심 포인트!)
+  ctx.fillStyle = '#ff6d00';
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = 10;
+
+  if (step === 0) {
+    // 평온한 오리 부리
+    ctx.beginPath();
+    ctx.ellipse(0, -32, 34, 18, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-28, -32); ctx.lineTo(28, -32);
+    ctx.stroke();
+  } else if (step === 1) {
+    // 음식 보고 기대하며 활짝 벌린 입
+    ctx.beginPath();
+    ctx.ellipse(0, -28, 42, 30, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#d32f2f';
+    ctx.beginPath();
+    ctx.ellipse(0, -25, 26, 18, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (step === 2 || step === 4) {
+    // 볼 빵빵하게 오물오물 씹는 부리
+    const chew = Math.sin(Date.now() * 0.025) * 6;
+    ctx.beginPath();
+    ctx.ellipse(0, -30, 44 + chew, 26 - chew * 0.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-32, -30);
+    ctx.quadraticCurveTo(0, -22 + chew, 32, -30);
+    ctx.stroke();
+  } else if (step === 3) {
+    // 음식을 통째로 우겨넣는 대왕 입
+    ctx.beginPath();
+    ctx.ellipse(0, -24, 58, 44, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (step === 5) {
+    // 콜라 마시고 '꺼억!' 트림하는 주황색 연기 모양 입 (영상 0:38 재현!)
+    ctx.fillStyle = '#ff6d00';
+    ctx.beginPath();
+    ctx.moveTo(-35, -45);
+    ctx.quadraticCurveTo(0, -60, 35, -40);
+    ctx.quadraticCurveTo(55, -20, 25, -5);
+    ctx.quadraticCurveTo(-5, 10, -35, -10);
+    ctx.quadraticCurveTo(-55, -28, -35, -45);
+    ctx.fill();
+    ctx.stroke();
+
+    // 트림 말풍선 텍스트
+    ctx.fillStyle = '#000';
+    ctx.font = 'bold 34px Jua';
+    ctx.fillText('꺼억~💨', 65, -55);
+  }
+
+  ctx.restore();
+}
+
+// 손에 들고 먹는 음식 그리기 (step 2, 3)
+function drawHeldFood(cx, cy, scale) {
+  if (step !== 2 && step !== 3) return;
+  ctx.save();
+  ctx.translate(cx, cy + bounceOffset);
+  ctx.scale(scale, scale);
+  ctx.lineWidth = 10;
+  ctx.strokeStyle = '#000';
+
+  if (step === 2) {
+    // 오른손으로 한 조각 들고 치즈/소스 늘어나는 연출
+    ctx.fillStyle = currentFood.color;
+    ctx.beginPath();
+    ctx.moveTo(20, -20);
+    ctx.lineTo(135, -45);
+    ctx.lineTo(115, 45);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // 늘어나는 치즈/시럽 표현
+    ctx.fillStyle = '#fff9c4';
+    ctx.beginPath();
+    ctx.moveTo(45, 5);
+    ctx.quadraticCurveTo(60, 55, 80, 15);
+    ctx.quadraticCurveTo(95, 65, 110, 20);
+    ctx.fill();
+    ctx.stroke();
+
+    // 노란 오리 손
+    ctx.fillStyle = '#ffe600';
+    ctx.beginPath();
+    ctx.arc(125, -10, 30, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (step === 3) {
+    // 두 손으로 거대한 남은 음식 입에 밀어넣기 (영상 0:26 재현!)
+    ctx.fillStyle = currentFood.color;
+    ctx.beginPath();
+    ctx.roundRect(-85, -55, 170, 95, 25);
+    ctx.fill();
+    ctx.stroke();
+
+    // 토핑 포인트
+    ctx.fillStyle = currentFood.accent;
+    ctx.beginPath();
+    ctx.arc(-30, -15, 16, 0, Math.PI * 2);
+    ctx.arc(25, -20, 18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // 양손
+    ctx.fillStyle = '#ffe600';
+    ctx.beginPath();
+    ctx.arc(-85, 5, 32, 0, Math.PI * 2);
+    ctx.arc(85, 5, 32, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// 음료수 컵 그리기 (영상 오른쪽 콜라 컵)
+function drawDrink(cx, cy, scale) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+  ctx.lineWidth = 9;
+  ctx.strokeStyle = '#000';
+
+  if (step === 5) {
+    // 다 마셔서 빈 노란 컵을 들고 있는 모습 (영상 0:36 재현)
+    ctx.translate(-120, -45);
+    ctx.rotate(-0.2);
+    ctx.fillStyle = '#fff59d';
+    ctx.beginPath();
+    ctx.moveTo(-32, -45); ctx.lineTo(32, -45);
+    ctx.lineTo(24, 45); ctx.lineTo(-24, 45);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // 손
+    ctx.fillStyle = '#ffe600';
+    ctx.beginPath();
+    ctx.arc(32, 10, 26, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    // 테이블 위 콜라 컵
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(-34, -50); ctx.lineTo(34, -50);
+    ctx.lineTo(25, 50); ctx.lineTo(-25, 50);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // 콜라 액체
+    ctx.fillStyle = '#2b140e';
+    ctx.beginPath();
+    ctx.moveTo(-30, -30); ctx.lineTo(30, -30);
+    ctx.lineTo(23, 46); ctx.lineTo(-23, 46);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// 테이블 및 음식 박스/접시 그리기
+function drawTableAndFood(w, h) {
+  const tableY = h * 0.68;
+
+  // 초록색 식탁 테두리 (영상 속 테이블 컬러)
+  ctx.fillStyle = '#2e9e5b';
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = 10;
+  ctx.fillRect(-10, tableY, w + 20, h - tableY + 20);
+  ctx.strokeRect(-10, tableY, w + 20, h - tableY + 20);
+
+  // 갈색 테이블 상판
+  ctx.fillStyle = '#a16b47';
+  ctx.fillRect(-10, tableY + 26, w + 20, h - tableY);
+  ctx.strokeRect(-10, tableY + 26, w + 20, h - tableY);
+
+  // 오른쪽 음료수
+  drawDrink(w * 0.84, tableY - 10, w / 860);
+
+  const cx = w * 0.48;
+  const cy = tableY + 55;
+  const s = w / 860;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(s, s);
+  ctx.lineWidth = 10;
+  ctx.strokeStyle = '#000';
+
+  if (step === 0) {
+    // 닫힌 배달 박스 (영상 0:00 재현)
+    ctx.fillStyle = currentFood.boxColor;
+    ctx.beginPath();
+    ctx.moveTo(-270, 60);
+    ctx.lineTo(-210, -55);
+    ctx.lineTo(210, -55);
+    ctx.lineTo(270, 60);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // 박스 위 귀여운 스티커/로고
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc(0, 2, 58, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = '64px Jua';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(currentFood.emoji, 0, 6);
+  } else {
+    // 열린 박스 / 트레이
+    ctx.fillStyle = '#d7ccc8';
+    ctx.beginPath();
+    ctx.moveTo(-275, 70);
+    ctx.lineTo(-225, -40);
+    ctx.lineTo(225, -40);
+    ctx.lineTo(275, 70);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // step 1, 2일 때만 박스 안에 음식이 남아있음 (step 3부터는 다 집어듦!)
+    if (step === 1 || step === 2) {
+      // 메인 음식 베이스
+      ctx.fillStyle = currentFood.color;
+      ctx.beginPath();
+      ctx.ellipse(0, 12, 185, 68, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 토핑 6개 배치
+      const toppings = [
+        [-95, 0], [-35, -22], [45, -18],
+        [105, 8], [-55, 28], [30, 30]
+      ];
+      toppings.forEach(([tx, ty], idx) => {
+        if (step === 2 && idx === 3) return; // 한 조각 먹은 빈자리!
+        ctx.fillStyle = idx % 2 === 0 ? currentFood.accent : '#fff176';
+        ctx.beginPath();
+        ctx.arc(tx, ty, 22, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      });
+    } else {
+      // 다 먹고 텅 빈 박스 안쪽 선
+      ctx.beginPath();
+      ctx.moveTo(-225, -40); ctx.lineTo(-200, 30); ctx.lineTo(200, 30); ctx.lineTo(225, -40);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+// --- 7. 메인 렌더링 루프 ---
+function render() {
+  const w = canvas.width;
+  const h = canvas.height;
+
+  ctx.clearRect(0, 0, w, h);
+
+  // 통통 튀는 바운스 계산
+  if (animTimer > 0) {
+    bounceOffset = -Math.sin((animTimer / 20) * Math.PI) * 28;
+    animTimer--;
+  } else {
+    bounceOffset = Math.sin(Date.now() * 0.004) * 5;
+  }
+
+  const scale = w / 860;
+  // 1. 오리 캐릭터 그리기
+  drawDuck(w * 0.48, h * 0.47, scale);
+  // 2. 식탁과 음식 그리기
+  drawTableAndFood(w, h);
+  // 3. 손에 들고 먹는 음식 그리기 (식탁 앞 레이어)
+  drawHeldFood(w * 0.48, h * 0.47, scale);
+
+  requestAnimationFrame(render);
+}
+
+render();
+</script>
+</body>
+</html>
