@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>오리의 라이브 먹방</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Jua&display=swap');
+*{box-sizing:border-box;user-select:none;-webkit-user-select:none;font-family:'Jua',sans-serif}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#f7f7f7}
+#game{position:relative;width:min(100vw,430px);height:100dvh;max-height:900px;margin:auto;background:#fff;overflow:hidden}
+canvas{width:100%;height:100%;display:block;touch-action:manipulation}
+#live{position:absolute;top:10%;left:5%;background:#ff2020;color:white;font-size:19px;padding:2px 9px;letter-spacing:1px}
+#actions{position:absolute;top:9.5%;right:5%;display:flex;gap:15px}
+#actions button{border:0;background:transparent;font-size:23px;padding:0;color:#171717}
+#hint{position:absolute;top:15%;left:50%;transform:translateX(-50%);font-size:14px;color:#6a5147;background:#ffffffd9;border-radius:20px;padding:5px 12px;white-space:nowrap;opacity:0;transition:opacity .2s;pointer-events:none}
+#hint.show{opacity:1}
+#chat{position:absolute;bottom:14%;left:5%;width:75%;display:flex;flex-direction:column;gap:4px;pointer-events:none}
+.msg{font-size:12px;color:#fff;background:#332c2bb8;border-radius:14px;padding:4px 9px;width:max-content;max-width:100%;animation:up .25s}
+@keyframes up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+#menu{position:absolute;bottom:0;left:0;width:100%;padding:8px 8px 12px;background:#fff9;border-top:1px solid #ddd}
+#foods{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none}
+#foods::-webkit-scrollbar{display:none}
+.food{flex:none;border:1px solid #ddd;border-radius:12px;background:#fff;padding:5px 9px;min-width:62px;font-size:11px;color:#333}
+.food.active{border:2px solid #ff9c28;background:#fff3d5}
+.food b{display:block;font-size:23px;font-weight:normal}
+#hintline{font-size:11px;color:#777;text-align:center;margin-bottom:5px}
+#heartfloat{position:absolute;right:18%;top:43%;font-size:24px;pointer-events:none;animation:heart 1s forwards}
+@keyframes heart{to{transform:translateY(-75px) scale(1.4);opacity:0}}
+</style>
+</head>
+<body>
+<div id="game">
+ <canvas id="scene"></canvas>
+ <div id="live">● LIVE</div>
+ <div id="actions"><button id="bell" aria-label="알림">♧</button><button id="sound" aria-label="소리">🔊</button></div>
+ <div id="hint">화면을 톡톡 눌러 오리를 먹여 보세요!</div>
+ <div id="chat"></div>
+ <div id="menu"><div id="hintline">🍽️ 음식 선택 · 화면을 터치하면 오리가 먹어요!</div><div id="foods"></div></div>
+</div>
+<script>
+const canvas=document.querySelector('#scene'),ctx=canvas.getContext('2d');
+const game=document.querySelector('#game'), chat=document.querySelector('#chat');
+const foods=[
+ ['pizza','파인애플 피자','🍕','#f4b43d',false],
+ ['tanghulu','딸기 탕후루','🍓','#ed4770',false],
+ ['chicken','후라이드 치킨','🍗','#d9943d',false],
+ ['tteok','매콤 떡볶이','🥘','#df4935',true],
+ ['burger','치즈버거','🍔','#d99a45',false],
+ ['noodle','불닭볶음면','🍜','#d94a36',true],
+ ['sushi','연어초밥','🍣','#f38b69',false],
+ ['corndog','치즈 핫도그','🌭','#d99542',false],
+ ['donut','초코 도넛','🍩','#805039',false],
+ ['melon','시원한 수박','🍉','#f04e60',false]
+];
+let selected=0, bites=0, action='idle', actionUntil=0, frame=0, soundOn=true, audio=null, heartTimer=0;
+function fit(){const r=game.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);canvas.width=r.width*d;canvas.height=r.height*d;ctx.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',fit);fit();
+function say(name,text){let e=document.createElement('div');e.className='msg';e.innerHTML='<b>'+name+'</b> '+text;chat.append(e);while(chat.children.length>3)chat.firstChild.remove();setTimeout(()=>e.remove(),5000)}
+const comments=['와아 너무 맛있겠다ㅋㅋ','한입만요!!','오리 표정 봐 너무 귀여워','먹는 소리 완전 좋다','치즈 늘어나는 거 대박!','오늘 먹방 레전드다'];
+function audioInit(){if(!audio)audio=new (window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume()}
+function tone(freq,dur,type='sine',vol=.05,slide=0){if(!soundOn)return;audioInit();let o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime;o.type=type;o.frequency.setValueAtTime(freq,t);if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(35,freq+slide),t+dur);g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(vol,t+.012);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+dur+.02)}
+function noise(dur=.12,vol=.035,filter=900){if(!soundOn)return;audioInit();let n=Math.floor(audio.sampleRate*dur),b=audio.createBuffer(1,n,audio.sampleRate),a=b.getChannelData(0);for(let i=0;i<n;i++)a[i]=(Math.random()*2-1)*(1-i/n);let s=audio.createBufferSource(),f=audio.createBiquadFilter(),g=audio.createGain();s.buffer=b;f.type='lowpass';f.frequency.value=filter;g.gain.value=vol;s.connect(f);f.connect(g);g.connect(audio.destination);s.start()}
+function foodSound(){let id=foods[selected][0];if(id==='tanghulu'||id==='chicken'||id==='corndog'){noise(.16,.065,2200);tone(250,.09,'triangle',.035,-100)}
+else if(id==='noodle'||id==='tteok'){noise(.2,.045,700);tone(170,.18,'sine',.035,100)}
+else if(id==='melon'){noise(.12,.035,1200);tone(500,.1,'sine',.025,-160)}
+else if(id==='sushi'){tone(220,.12,'triangle',.04,-80);noise(.08,.02,600)}
+else{noise(.13,.045,1300);tone(210,.12,'triangle',.035,-90)}}
+function resizeHint(text){let h=document.querySelector('#hint');h.textContent=text;h.classList.add('show');clearTimeout(resizeHint.t);resizeHint.t=setTimeout(()=>h.classList.remove('show'),1500)}
+function heart(){let e=document.createElement('div');e.id='heartfloat';e.textContent='❤️';game.append(e);setTimeout(()=>e.remove(),1000);tone(650,.09,'sine',.05,350)}
+function selectFood(i){selected=i;bites=0;action='ready';actionUntil=performance.now()+650;document.querySelectorAll('.food').forEach((b,j)=>b.classList.toggle('active',i===j));say('방송주인',foods[i][1]+' 먹방 시작!');resizeHint(foods[i][1]+' 준비 완료! 화면을 눌러 먹여 주세요 😋');tone(500,.12,'sine',.04,250)}
+foods.forEach((f,i)=>{let b=document.createElement('button');b.className='food'+(!i?' active':'');b.innerHTML='<b>'+f[2]+'</b>'+f[1];b.onclick=()=>selectFood(i);document.querySelector('#foods').append(b)});
+document.querySelector('#sound').onclick=()=>{soundOn=!soundOn;document.querySelector('#sound').textContent=soundOn?'🔊':'🔇';if(soundOn){audioInit();tone(600,.1)}};
+document.querySelector('#bell').onclick=heart;
+function eat(){audioInit();bites++;let now=performance.now();action=bites%4===1?'bite':bites%4===2?'chew':bites%4===3?'big':'swallow';actionUntil=now+900;foodSound();if(bites%4===0){tone(390,.18,'sine',.05,180);say('먹방요정','냠냠! '+foods[selected][1]+' 최고야 💛')}else if(Math.random()<.6)say(['야식왕','치즈덕후','배고픈오리'][Math.floor(Math.random()*3)],comments[Math.floor(Math.random()*comments.length)]);if(bites>=7){bites=0;action='happy';actionUntil=now+1300;say('방송주인','완식 성공! 다음 메뉴도 먹어볼까요? 🎉');tone(520,.25,'sine',.05,400)}}
+canvas.addEventListener('pointerdown',eat);
+function line(x1,y1,x2,y2,w=3,color='#171717'){ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.lineWidth=w;ctx.strokeStyle=color;ctx.stroke()}
+function ellipse(x,y,rx,ry,fill,stroke='#171717',lw=3){ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fillStyle=fill;ctx.fill();ctx.lineWidth=lw;ctx.strokeStyle=stroke;ctx.stroke()}
+function duck(cx,cy,t){let f=foods[selected],hot=f[4]&&action!=='idle';let bob=Math.sin(t/180)*2, chewing=['bite','chew','big','swallow'].includes(action),mouth=chewing?Math.sin(t/65)*3:0;
+ctx.save();ctx.translate(cx,cy+bob);
+ // 몸통과 머리
+ctx.fillStyle='#ffd91c';ctx.strokeStyle='#111';ctx.lineWidth=3.4;
+ctx.beginPath();ctx.moveTo(-30,48);ctx.quadraticCurveTo(-37,5,-23,-5);ctx.quadraticCurveTo(-52,-27,-38,-62);ctx.quadraticCurveTo(-27,-91,0,-91);ctx.quadraticCurveTo(39,-91,43,-53);ctx.quadraticCurveTo(47,-20,25,-5);ctx.quadraticCurveTo(39,17,35,48);ctx.closePath();ctx.fill();ctx.stroke();
+ // cheeks
+if(hot){ellipse(-28,-38,7,4,'#ff9990','none',0);ellipse(28,-38,7,4,'#ff9990','none',0)}
+ // eyes
+if(action==='happy'||action==='chew'){line(-17,-56,-9,-56,3);line(9,-56,17,-56,3)}
+else{ellipse(-13,-57,3.8,5,'#111','none',0);ellipse(13,-57,3.8,5,'#111','none',0)}
+ // beak
+ctx.fillStyle='#ff8a28';ctx.strokeStyle='#111';ctx.lineWidth=2.8;ctx.beginPath();ctx.moveTo(-14,-39);ctx.quadraticCurveTo(0,-45,14,-39);ctx.quadraticCurveTo(21,-29,0,-26);ctx.quadraticCurveTo(-19,-28,-14,-39);ctx.fill();ctx.stroke();
+if(chewing||action==='happy'){ctx.fillStyle='#8d3026';ctx.beginPath();ctx.ellipse(0,-34,8,Math.max(2,5+mouth),0,0,Math.PI*2);ctx.fill()}
+ctx.restore()}
+function pizzaPlate(cx,cy){let id=foods[selected][0],f=foods[selected];ctx.save();ctx.translate(cx,cy);
+ellipse(0,0,128,39,'#f6f0e8','#171717',3);
+if(bites<7){ctx.fillStyle=f[3];ctx.strokeStyle='#171717';ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(0,-4,111,29,0,0,Math.PI*2);ctx.fill();ctx.stroke();
+if(id==='pizza'){for(let i=0;i<7;i++){let a=i*Math.PI*2/7;ellipse(Math.cos(a)*65,Math.sin(a)*15-4,11,7,i%2?'#ef5a4c':'#ffdf62','#a54b25',1.5)}for(let i=0;i<4;i++)ellipse(-45+i*30,-8,8,5,'#ffdb4c','#a54b25',1)}
+else if(id==='melon'){for(let i=0;i<5;i++)ellipse(-75+i*35,-4,11,15,'#ff5268','#338a46',2)}
+else{ctx.font='31px serif';ctx.textAlign='center';ctx.textBaseline='middle';for(let i=0;i<5;i++)ctx.fillText(f[2],-75+i*37,-5)}
+// bite gap overlay
+if(bites>1){ctx.fillStyle='#f6f0e8';ctx.beginPath();ctx.moveTo(75,-30);ctx.lineTo(115,-15);ctx.lineTo(84,5);ctx.closePath();ctx.fill()}
+}else{ctx.font='24px serif';ctx.textAlign='center';ctx.fillText('✨',0,-3)}
+ctx.restore()}
+function drawTable(w,h){let top=h*.665;ctx.fillStyle='#d9b6a8';ctx.strokeStyle='#171717';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,top);ctx.lineTo(w,top);ctx.lineTo(w*.94,h*.91);ctx.lineTo(w*.06,h*.91);ctx.closePath();ctx.fill();ctx.stroke();ctx.fillStyle='#138d65';ctx.fillRect(0,h*.9,w,h*.018);line(0,h*.918,w,h*.918,2,'#171717')}
+function drawDrink(x,y){ctx.save();ctx.translate(x,y);ctx.fillStyle='#26130f';ctx.strokeStyle='#111';ctx.lineWidth=2.5;ctx.beginPath();ctx.moveTo(-12,-17);ctx.lineTo(12,-17);ctx.lineTo(9,18);ctx.lineTo(-9,18);ctx.closePath();ctx.fill();ctx.stroke();line(2,-16,10,-37,3,'#111');ellipse(-3,-9,3,4,'#d9f4ff','none',0);ctx.restore()}
+function drawHeld(cx,cy,t){if(!['bite','big'].includes(action))return;let x=cx+48+Math.sin(t/100)*3,y=cy-28;ctx.save();ctx.translate(x,y);ctx.rotate(-.22);ctx.font='48px serif';ctx.textAlign='center';ctx.fillText(foods[selected][2],0,0);if(foods[selected][0]==='pizza'){ctx.strokeStyle='#ffe7a0';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(-4,7);ctx.quadraticCurveTo(-8,36,5,50);ctx.stroke()}ctx.restore()}
+function render(t){let w=canvas.clientWidth,h=canvas.clientHeight;ctx.clearRect(0,0,w,h);ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);
+ // faint livestream doodles
+ctx.strokeStyle='#eee';ctx.lineWidth=2;ctx.beginPath();ctx.arc(w-50,80,30,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.arc(40,70,18,0,Math.PI*2);ctx.stroke();
+let tableY=h*.665,duckY=h*.47;
+if(action==='bite'||action==='big')duckY-=5;
+duck(w*.5,duckY,t);drawTable(w,h);pizzaPlate(w*.49,tableY+10);drawDrink(w*.88,tableY-4);drawHeld(w*.5,duckY,t);
+if(action==='happy'){ctx.font='22px serif';ctx.fillText('💖',w*.34,duckY-85);ctx.fillText('✨',w*.65,duckY-100)}
+requestAnimationFrame(render)}
+requestAnimationFrame(render);
+say('배고픈오리','오늘 메뉴는 뭐예요?');say('야식왕','오리 먹방 기다렸어요!!');
+setInterval(()=>{if(Math.random()<.5)say(['치즈덕후','먹방요정','야식왕'][Math.floor(Math.random()*3)],comments[Math.floor(Math.random()*comments.length)])},4200);
+</script>
+</body></html>
